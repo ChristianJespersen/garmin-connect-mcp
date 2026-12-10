@@ -10,7 +10,7 @@
  *   access token (the Gemini app, claude.ai).
  */
 import { createMcpHandler, type McpHttpHandler } from '@modelcontextprotocol/server';
-import { ConfigError, loadGarminConfig, processEnv } from './config.js';
+import { ConfigError, DEFAULT_BASE_URL, loadGarminConfig, processEnv } from './config.js';
 import { SERVER_NAME, createGarminServer, createToolContext } from './mcp-server.js';
 import { handleOAuth, isValidAccessToken, loadOAuthConfig, oauthRoute, resourceMetadataUrl, type OAuthConfig } from './oauth/routes.js';
 import { secretsEqual } from './oauth/tokens.js';
@@ -22,6 +22,8 @@ type Env = Record<string, string | undefined>;
 
 export interface HttpHandlerOptions {
   env?: Env;
+  /** Restrict hosted deployments to the official Garmin API destination. */
+  restrictGarminBaseUrl?: boolean;
   /** Injected in tests to fake Garmin. */
   fetch?: typeof fetch;
   /** Injected in tests to control token expiry. */
@@ -89,7 +91,11 @@ export function createHttpHandler(options: HttpHandlerOptions = {}): (request: R
 
     if (!mcp) {
       try {
-        const ctx = createToolContext(loadGarminConfig(env), { fetch: options.fetch });
+        const config = loadGarminConfig(env);
+        if (options.restrictGarminBaseUrl && config.baseUrl !== DEFAULT_BASE_URL) {
+          throw new ConfigError('Hosted Garmin requests must use the official Garmin Personal API URL.');
+        }
+        const ctx = createToolContext(config, { fetch: options.fetch });
         mcp = createMcpHandler(
           ({ requestInfo }) => createGarminServer(ctx, { publicOrigin: requestInfo ? new URL(requestInfo.url).origin : undefined }),
           {
@@ -101,7 +107,11 @@ export function createHttpHandler(options: HttpHandlerOptions = {}): (request: R
         return jsonError(500, `Server not configured: ${message}`);
       }
     }
-    return mcp.fetch(request);
+    // Health data must not be stored by HTTP caches. Preserve the streaming response.
+    const response = await mcp.fetch(request);
+    const headers = new Headers(response.headers);
+    headers.set('cache-control', 'private, no-store');
+    return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   };
 }
 
@@ -121,6 +131,6 @@ async function isAuthorized(
 function jsonError(status: number, message: string, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify({ error: message }), {
     status,
-    headers: { 'content-type': 'application/json', ...headers },
+    headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers },
   });
 }

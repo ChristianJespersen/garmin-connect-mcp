@@ -4,7 +4,7 @@
  */
 import { createHttpHandler } from '../src/http.js';
 
-const handle = createHttpHandler();
+const handle = createHttpHandler({ restrictGarminBaseUrl: true });
 
 export const GET = handle;
 export const POST = handle;
