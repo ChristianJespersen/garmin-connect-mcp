@@ -17,10 +17,6 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
-      - name: Resolve patched cross-spawn and show lockfile diff
-        run: |
-          npm update cross-spawn --package-lock-only --ignore-scripts --no-audit --no-fund
-          git diff -- package-lock.json
       - run: npm ci --ignore-scripts
       - run: npm run typecheck
       - run: npm test
