@@ -58,6 +58,24 @@ describe('HTTP auth', () => {
     expect((await handle(listTools(`Bearer ${TOKEN}x`))).status).toBe(401);
   });
 
+  it('rejects non-Garmin API destinations when hosted restrictions are enabled', async () => {
+    const garmin = mockGarmin(() => json({ displayName: 'runner' }));
+    const handle = createHttpHandler({
+      env: { GARMIN_API_KEY: 'test-key', GARMIN_API_BASE_URL: 'https://example.invalid', MCP_AUTH_TOKEN: TOKEN },
+      fetch: garmin.fetch,
+      restrictGarminBaseUrl: true,
+    });
+    const response = await handle(listTools(`Bearer ${TOKEN}`));
+    expect(response.status).toBe(500);
+    expect(garmin.calls).toHaveLength(0);
+  });
+
+  it('marks authenticated MCP responses as private and not cacheable', async () => {
+    const { handle } = handler();
+    const response = await handle(listTools(`Bearer ${TOKEN}`));
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+  });
+
   it('reports a missing GARMIN_API_KEY after authentication', async () => {
     const { handle } = handler({ GARMIN_API_KEY: undefined });
     const response = await handle(listTools(`Bearer ${TOKEN}`));
